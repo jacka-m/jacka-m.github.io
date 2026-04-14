@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Walkability Analyzer — Jack Anderer-McClelland</title>
+<style>
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: radial-gradient(ellipse at 28% 38%, #1a3a5c 0%, #0e1d35 55%, #080f1e 100%);
+  min-height: 100vh;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 28px 20px;
+}
+
+/* ─────────────────────────────── Window Shell ─────────────────────────────── */
+.window {
+  width: 100%;
+  max-width: 980px;
+  background: #ffffff;
+  border-radius: 10px;
+  box-shadow:
+    0 2px 4px rgba(0,0,0,0.12),
+    0 8px 24px rgba(0,0,0,0.3),
+    0 32px 80px rgba(0,0,0,0.55),
+    0 0 0 1px rgba(255,255,255,0.07);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* ─────────────────────────────── Title Bar ─────────────────────────────── */
+.titlebar {
+  flex-shrink: 0;
+  height: 40px;
+  background: #f0f0f0;
+  border-bottom: 1px solid #ddd;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  gap: 10px;
+}
+.dots { display: flex; gap: 7px; margin-right: 6px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; cursor: default; }
+.dot-r { background: #ff5f57; border: 1px solid #e0443e; }
+.dot-y { background: #febc2e; border: 1px solid #d9a026; }
+.dot-g { background: #28c840; border: 1px solid #22aa32; }
+.tb-title { font-size: 12.5px; color: #444; font-weight: 400; letter-spacing: 0.01em; }
+
+/* ─────────────────────────────── Command Bar ─────────────────────────────── */
+.cmdbar {
+  flex-shrink: 0;
+  height: 38px;
+  background: #f7f7f7;
+  border-bottom: 1px solid #e2e2e2;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 2px;
+}
+.cb-btn {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 12px;
+  font-family: inherit;
+  color: #333;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background 0.1s, border-color 0.1s;
+}
+.cb-btn:hover { background: #e6e6e6; border-color: #d8d8d8; }
+.cb-btn:active { background: #ddd; }
+.cb-btn:disabled { opacity: 0.38; pointer-events: none; }
+.cb-sep { width: 1px; height: 20px; background: #ddd; margin: 0 5px; flex-shrink: 0; }
+
+/* ─────────────────────────────── Address Bar ─────────────────────────────── */
+.addrbar {
+  flex-shrink: 0;
+  height: 34px;
+  background: #f7f7f7;
+  border-bottom: 1px solid #e2e2e2;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  gap: 6px;
+}
+.addr-path {
+  flex: 1;
+  height: 24px;
+  background: white;
+  border: 1px solid #c8c8c8;
+  border-radius: 3px;
+  padding: 0 10px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #222;
+  cursor: default;
+}
+.addr-path:hover { border-color: #aaa; }
+.crumb-home { color: #0067c0; font-weight: 500; text-decoration: none; cursor: pointer; }
+.crumb-home:hover { text-decoration: underline; }
+.crumb-sep { color: #b0b0b0; font-size: 10px; margin: 0 2px; }
+.crumb-current { color: #1a1a1a; }
+.addr-search {
+  height: 24px; width: 210px;
+  background: white;
+  border: 1px solid #c8c8c8;
+  border-radius: 3px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: #aaa;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+/* ─────────────────────────────── Content ─────────────────────────────── */
+.content-wrapper {
+  flex: 1;
+  overflow-y: auto;
+  background: white;
+}
+
+/* ── Iframe container ── */
+.iframe-section {
+  width: 100%;
+  height: 480px;
+  background: #0d1117;
+  border-bottom: 1px solid #e2e2e2;
+  position: relative;
+  flex-shrink: 0;
+}
+.iframe-section iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+}
+.iframe-label {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.35);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ── Description panel ── */
+.desc-panel {
+  padding: 28px 32px 36px;
+  background: white;
+}
+
+.desc-file-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #eeeeee;
+}
+.desc-file-icon {
+  flex-shrink: 0;
+}
+.desc-file-meta {
+  flex: 1;
+}
+.desc-file-name {
+  font-size: 18px;
+  font-weight: 600;
+  color: #1a1a1a;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.desc-file-type {
+  font-size: 11.5px;
+  color: #888;
+  margin-top: 3px;
+}
+.desc-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  background: #0067c0;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s;
+  flex-shrink: 0;
+}
+.desc-open-btn:hover { background: #005bad; }
+
+/* ── Copy sections ── */
+.copy-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+@media (max-width: 680px) {
+  .copy-grid { grid-template-columns: 1fr; }
+}
+
+.copy-card {
+  padding: 16px 18px;
+  border-radius: 6px;
+  border: 1px solid;
+}
+.copy-card.technical {
+  background: #f6f9fc;
+  border-color: #d4e4f5;
+}
+.copy-card.simple {
+  background: #f6fdf7;
+  border-color: #c3e8cb;
+}
+
+.copy-card-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.copy-card.technical .copy-card-label { color: #0067c0; }
+.copy-card.simple .copy-card-label { color: #1a7a2a; }
+
+.copy-card p {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #333;
+}
+.copy-card.technical p { font-size: 13px; }
+
+/* ── Tags ── */
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 18px;
+}
+.tag {
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 500;
+  background: #f0f0f0;
+  color: #555;
+  border: 1px solid #e0e0e0;
+}
+
+/* ─────────────────────────────── Status Bar ─────────────────────────────── */
+.statusbar {
+  flex-shrink: 0;
+  height: 24px;
+  background: #f5f5f5;
+  border-top: 1px solid #e2e2e2;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  font-size: 11px;
+  color: #777;
+}
+.statusbar-right { margin-left: auto; }
+
+/* ─────────────────────────────── Scrollbar ─────────────────────────────── */
+::-webkit-scrollbar { width: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c8c8c8; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #aaa; }
+
+@media (max-width: 680px) {
+  body { padding: 0; }
+  .window { border-radius: 0; min-height: 100vh; }
+  .iframe-section { height: 360px; }
+  .desc-panel { padding: 20px 18px 28px; }
+  .addr-search { display: none; }
+  .desc-file-header { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+
+<div class="window">
+
+  <!-- ── Title Bar ── -->
+  <div class="titlebar">
+    <div class="dots">
+      <div class="dot dot-r"></div>
+      <div class="dot dot-y"></div>
+      <div class="dot dot-g"></div>
+    </div>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+      <path d="M3 8a2 2 0 012-2h4.172a1 1 0 01.707.293L11.293 7.7A1 1 0 0012 8H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" fill="#e8a820"/>
+    </svg>
+    <span class="tb-title">Walkability Analyzer — File Explorer</span>
+  </div>
+
+  <!-- ── Command Bar ── -->
+  <div class="cmdbar">
+    <!-- Back (active — returns to portfolio) -->
+    <a class="cb-btn" href="index.html" aria-label="Back to portfolio">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <!-- Forward (disabled) -->
+    <button class="cb-btn" disabled aria-label="Forward">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <!-- Up (returns to portfolio) -->
+    <a class="cb-btn" href="index.html" aria-label="Up to portfolio">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <div class="cb-sep"></div>
+    <a class="cb-btn" href="https://jacka-m.github.io/walkability-analyzer/" target="_blank" rel="noopener"
+       aria-label="Open in new tab">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M18 13v7H5V7h7M15 3h6v6M10 14L21 3" stroke="#0067c0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Open in new tab
+    </a>
+    <div class="cb-sep"></div>
+    <button class="cb-btn" aria-label="Share">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><circle cx="18" cy="5" r="2.5" stroke="#555" stroke-width="1.5"/><circle cx="6" cy="12" r="2.5" stroke="#555" stroke-width="1.5"/><circle cx="18" cy="19" r="2.5" stroke="#555" stroke-width="1.5"/><path d="M8.5 10.5l7-4M8.5 13.5l7 4" stroke="#555" stroke-width="1.5"/></svg>
+      Share
+    </button>
+  </div>
+
+  <!-- ── Address Bar ── -->
+  <div class="addrbar">
+    <div class="addr-path">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="flex-shrink:0">
+        <path d="M3 8a2 2 0 012-2h4.172a1 1 0 01.707.293L11.293 7.7A1 1 0 0012 8H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V8z" fill="#e8a820"/>
+      </svg>
+      <a class="crumb-home" href="index.html">Jack Anderer-McClelland</a>
+      <span class="crumb-sep">›</span>
+      <!-- File icon for current item -->
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" style="flex-shrink:0">
+        <rect x="4" y="2" width="13" height="17" rx="1.5" fill="white" stroke="#ccc" stroke-width="1.2"/>
+        <path d="M13 2v5h4" fill="none" stroke="#ccc" stroke-width="1.2"/>
+        <path d="M13 2l4 5h-4V2z" fill="#e8e8e8"/>
+        <circle cx="15.5" cy="17" r="5" fill="rgba(63,185,80,0.15)" stroke="#3fb950" stroke-width="1"/>
+        <circle cx="15.5" cy="16.5" r="1.8" fill="#f85149"/>
+      </svg>
+      <span class="crumb-current">Walkability Analyzer</span>
+    </div>
+    <div class="addr-search">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="#bbb" stroke-width="1.8"/><path d="M16.5 16.5l4 4" stroke="#bbb" stroke-width="1.8" stroke-linecap="round"/></svg>
+      Search Jack Anderer-McClelland
+    </div>
+  </div>
+
+  <!-- ── Content ── -->
+  <div class="content-wrapper">
+
+    <!-- Embedded project -->
+    <div class="iframe-section">
+      <span class="iframe-label">Live Preview</span>
+      <iframe
+        src="https://jacka-m.github.io/walkability-analyzer/"
+        title="Walkability Analyzer — live preview"
+        loading="lazy"
+        allow="fullscreen">
+      </iframe>
+    </div>
+
+    <!-- Description panel -->
+    <div class="desc-panel">
+
+      <!-- File header row -->
+      <div class="desc-file-header">
+        <!-- GIS file icon (same as portfolio grid) -->
+        <svg class="desc-file-icon" width="46" height="46" viewBox="0 0 56 56" fill="none">
+          <rect x="5" y="2" width="36" height="47" rx="3" fill="white" stroke="#d4d4d4" stroke-width="1.2"/>
+          <path d="M31 2v11h10" fill="none" stroke="#d4d4d4" stroke-width="1.2"/>
+          <path d="M31 2l10 11H31V2z" fill="#ebebeb"/>
+          <rect x="9" y="17" width="17" height="1.8" rx="0.9" fill="#c0d4e8"/>
+          <rect x="9" y="21.5" width="13" height="1.8" rx="0.9" fill="#c0d4e8"/>
+          <rect x="9" y="26" width="15" height="1.8" rx="0.9" fill="#c0d4e8"/>
+          <circle cx="34" cy="39" r="13" fill="rgba(63,185,80,0.08)" stroke="rgba(63,185,80,0.35)" stroke-width="1.2" stroke-dasharray="3 2"/>
+          <circle cx="34" cy="39" r="9" fill="rgba(63,185,80,0.18)" stroke="#3fb950" stroke-width="1.6"/>
+          <circle cx="34" cy="37" r="4.5" fill="#f85149"/>
+          <circle cx="34" cy="37" r="2" fill="white" opacity="0.9"/>
+          <path d="M34 41.5 L31.5 46 L34 44.5 L36.5 46 Z" fill="#f85149"/>
+          <ellipse cx="34" cy="47" rx="3" ry="1" fill="rgba(248,81,73,0.2)"/>
+        </svg>
+
+        <div class="desc-file-meta">
+          <div class="desc-file-name">Walkability Analyzer</div>
+          <div class="desc-file-type">GIS Web Application &nbsp;·&nbsp; React + Vite &nbsp;·&nbsp; Browser-native spatial analysis</div>
+        </div>
+
+        <a class="desc-open-btn"
+           href="https://jacka-m.github.io/walkability-analyzer/"
+           target="_blank" rel="noopener">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M18 13v7H5V7h7M15 3h6v6M10 14L21 3" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Open full screen
+        </a>
+      </div>
+
+      <!-- Copy cards -->
+      <div class="copy-grid">
+
+        <div class="copy-card technical">
+          <div class="copy-card-label">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Technical capability
+          </div>
+          <p>Built entirely without external GIS or mapping libraries, this tool constructs a custom Web Mercator tile engine from first principles — performing coordinate reference system transforms, isochrone radius computation, and real-time geographic filtering across a six-category weighted proximity index. The scoring model mirrors the spatial analytics methodology found in ArcGIS and PostGIS workflows, delivered as a zero-backend web application deployable anywhere with no server cost.</p>
+        </div>
+
+        <div class="copy-card simple">
+          <div class="copy-card-label">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v4l3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+            What makes it impressive
+          </div>
+          <p>Drop a pin on any street in Pasadena and this tool instantly draws a perfect circle on a live map showing every grocery store, park, school, café, transit stop, and clinic you can actually reach in 5, 10, or 15 minutes — on foot, by bike, or by car — with a scored assessment of how livable that location truly is.</p>
+        </div>
+
+      </div>
+
+      <!-- Tags -->
+      <div class="tag-row">
+        <span class="tag">Web Mercator</span>
+        <span class="tag">Isochrone Analysis</span>
+        <span class="tag">Proximity Scoring</span>
+        <span class="tag">Spatial Filtering</span>
+        <span class="tag">Coordinate Transforms</span>
+        <span class="tag">React + Vite</span>
+        <span class="tag">GIS Visualization</span>
+        <span class="tag">Urban Walkability</span>
+      </div>
+
+    </div>
+  </div><!-- end .content-wrapper -->
+
+  <!-- ── Status Bar ── -->
+  <div class="statusbar">
+    <span>Walkability Analyzer &nbsp;·&nbsp; GIS Web Application</span>
+    <div class="statusbar-right">
+      <a href="index.html" style="color:#0067c0; font-size:11px; text-decoration:none;">← Back to portfolio</a>
+    </div>
+  </div>
+
+</div><!-- end .window -->
+
+</body>
+</html>
